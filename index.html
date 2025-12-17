@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Interactive Bézier Rope – Flam Assignment</title>
+
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        background: #121212;
+    }
+    canvas {
+        display: block;
+    }
+    #info {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        color: #ffffff;
+        font-family: Arial, sans-serif;
+        font-size: 14px;
+        opacity: 0.85;
+        pointer-events: none;
+    }
+</style>
+</head>
+
+<body>
+<div id="info">
+    <b>Interactive Bézier Rope</b><br>
+    Mouse controls spring-driven control points
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+/* =========================================================
+   1. CANVAS SETUP
+   ========================================================= */
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+/* =========================================================
+   2. BASIC VECTOR UTILITIES
+   ========================================================= */
+function normalize(vx, vy) {
+    const len = Math.hypot(vx, vy);
+    if (len === 0) return { x: 0, y: 0 };
+    return { x: vx / len, y: vy / len };
+}
+
+/* =========================================================
+   3. SPRING PHYSICS POINT
+   acceleration = -k(x - target) - c * velocity
+   ========================================================= */
+class SpringPoint {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+
+        this.stiffness = 0.08;   // spring constant (k)
+        this.damping = 0.15;     // damping coefficient (c)
+    }
+
+    update(targetX, targetY, dt) {
+        const ax = -this.stiffness * (this.x - targetX) - this.damping * this.vx;
+        const ay = -this.stiffness * (this.y - targetY) - this.damping * this.vy;
+
+        this.vx += ax * dt;
+        this.vy += ay * dt;
+
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+    }
+}
+
+/* =========================================================
+   4. BÉZIER MATH
+   ========================================================= */
+function bezierPoint(t, p0, p1, p2, p3) {
+    const mt = 1 - t;
+    const mt2 = mt * mt;
+    const t2 = t * t;
+
+    const x =
+        mt2 * mt * p0.x +
+        3 * mt2 * t * p1.x +
+        3 * mt * t2 * p2.x +
+        t2 * t * p3.x;
+
+    const y =
+        mt2 * mt * p0.y +
+        3 * mt2 * t * p1.y +
+        3 * mt * t2 * p2.y +
+        t2 * t * p3.y;
+
+    return { x, y };
+}
+
+function bezierTangent(t, p0, p1, p2, p3) {
+    const mt = 1 - t;
+
+    const dx =
+        3 * mt * mt * (p1.x - p0.x) +
+        6 * mt * t * (p2.x - p1.x) +
+        3 * t * t * (p3.x - p2.x);
+
+    const dy =
+        3 * mt * mt * (p1.y - p0.y) +
+        6 * mt * t * (p2.y - p1.y) +
+        3 * t * t * (p3.y - p2.y);
+
+    return normalize(dx, dy);
+}
+
+/* =========================================================
+   5. INPUT HANDLING
+   ========================================================= */
+const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+
+window.addEventListener("mousemove", e => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+});
+
+/* =========================================================
+   6. CONTROL POINTS
+   ========================================================= */
+const control1 = new SpringPoint(mouse.x - 120, mouse.y);
+const control2 = new SpringPoint(mouse.x + 120, mouse.y);
+
+/* =========================================================
+   7. MAIN LOOP
+   ========================================================= */
+let lastTime = performance.now();
+
+function animate(time) {
+    const dt = (time - lastTime) * 0.01;
+    lastTime = time;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Fixed endpoints
+    const p0 = { x: canvas.width * 0.2, y: canvas.height * 0.5 };
+    const p3 = { x: canvas.width * 0.8, y: canvas.height * 0.5 };
+
+    // Update physics
+    control1.update(mouse.x - 80, mouse.y, dt);
+    control2.update(mouse.x + 80, mouse.y, dt);
+
+    // Draw Bézier curve
+    ctx.beginPath();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#00e5ff";
+    ctx.moveTo(p0.x, p0.y);
+
+    for (let t = 0; t <= 1; t += 0.01) {
+        const pt = bezierPoint(t, p0, control1, control2, p3);
+        ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.stroke();
+
+    // Draw control points
+    ctx.fillStyle = "#ff4081";
+    [control1, control2].forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // Draw tangents
+    ctx.strokeStyle = "#ffeb3b";
+    ctx.lineWidth = 2;
+
+    [0.25, 0.5, 0.75].forEach(t => {
+        const origin = bezierPoint(t, p0, control1, control2, p3);
+        const tan = bezierTangent(t, p0, control1, control2, p3);
+
+        ctx.beginPath();
+        ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(origin.x + tan.x * 35, origin.y + tan.y * 35);
+        ctx.stroke();
+    });
+
+    requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
